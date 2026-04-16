@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emerald Grid Portal</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Tailwind Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Noto+Sans+TC:wght@400;500;700&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --forest: #064e3b;
+            --emerald: #2dd4bf;
+            --lime: #a3e635;
+        }
+
+        body {
+            margin: 0;
+            overflow-x: hidden;
+        }
+
+        /* Loading Screen */
+        #loading-screen {
+            position: fixed;
+            inset: 0;
+            background: var(--forest);
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.8s ease-out, visibility 0.8s;
+        }
+
+        /* Status Lights */
+        .status-light {
+            width: 8px;
+            height: 8px;
+            background-color: #a3e635;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #a3e635;
+            animation: blink 1.5s infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.9); }
+        }
+
+        .loading-logo {
+            width: 80px;
+            height: 80px;
+            border: 2px solid var(--emerald);
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s linear infinite;
+            box-shadow: 0 0 20px rgba(45, 212, 191, 0.4);
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        body.app-ready #loading-screen {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        .font-mono {
+            font-family: 'JetBrains+Mono', monospace;
+        }
+
+        .glass-panel {
+            background: rgba(6, 78, 59, 0.4);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(45, 212, 191, 0.2);
+        }
+
+        .glass-panel-hover:hover {
+            border-color: rgba(45, 212, 191, 0.5);
+            box-shadow: 0 0 20px rgba(45, 212, 191, 0.15);
+        }
+
+        .glow {
+            text-shadow: 0 0 8px rgba(45, 212, 191, 0.5);
+        }
+
+        .bg-forest { background-color: var(--forest); }
+        
+        /* Animations */
+        @keyframes float {
+            0% { transform: translate(0, 0); opacity: 0; }
+            50% { opacity: 1; }
+            100% { transform: translate(20px, -100px); opacity: 0; }
+        }
+
+        .animate-float {
+            animation: float 15s infinite linear;
+        }
+
+        /* View Transitions */
+        .page-view {
+            display: none;
+            opacity: 0;
+            transition: opacity 0.5s ease;
+        }
+
+        .page-view.active {
+            display: block;
+            opacity: 1;
+        }
+
+        .debug-frames * {
+            outline: 1px solid rgba(45, 212, 191, 0.3) !important;
+        }
+
+        /* Shader Container */
+        #shader-canvas-container {
+            position: fixed;
+            inset: 0;
+            z-index: -1;
+            pointer-events: none;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        forest: '#064e3b',
+                        emerald: '#2dd4bf',
+                        lime: '#a3e635',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="selection:bg-[#2dd4bf] selection:text-black">
+
+    <div id="custom-cursor"></div>
+
+    <!-- Grid Overlay Layer -->
+    <div class="fixed inset-0 z-0 pointer-events-none opacity-20" style="background-image: radial-gradient(var(--emerald) 1px, transparent 1px); background-size: 40px 40px;"></div>
+
+    <!-- Loading Screen -->
+    <div id="loading-screen">
+        <div class="loading-logo"></div>
+        <div class="mt-6 font-mono text-emerald animate-pulse text-sm tracking-widest uppercase">Initializing Portal...</div>
+    </div>
+
+    <!-- Background Layers -->
+    <div class="fixed inset-0 z-0 pointer-events-none overflow-hidden flex items-center justify-center">
+        <!-- Unified Blurred Layer (Mist + Shader) -->
+        <div class="absolute inset-0 scale-105 blur-[35px] opacity-90 flex items-center justify-center">
+            <div id="shader-canvas-container" class="absolute inset-0"></div>
+            <div id="sine-wave-container" class="absolute inset-0"></div>
+        </div>
+        <!-- Deep Multiply Overlay -->
+        <div class="absolute inset-0 bg-forest/40 mix-blend-multiply pointer-events-none"></div>
+    </div>
+
+    <!-- Ambient Detail Layers (Above Blur) -->
+    <div id="ambient-layers" class="fixed inset-0 pointer-events-none z-0">
+        <div class="absolute inset-0 z-20 pointer-events-none overflow-hidden">
+            <svg class="hidden">
+                <filter id="canopyNoise">
+                    <feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="3" result="noise" />
+                    <feColorMatrix type="saturate" values="0" />
+                    <feBlend in="SourceGraphic" in2="noise" mode="multiply" />
+                </filter>
+            </svg>
+            <div 
+                class="absolute inset-0 opacity-40 mix-blend-multiply"
+                style="background: radial-gradient(ellipse at 20% 10%, transparent 10%, rgba(6, 78, 59, 0.4) 40%, rgba(6, 78, 59, 0.8) 100%), radial-gradient(circle at 70% 80%, transparent 20%, rgba(6, 78, 59, 0.5) 60%), linear-gradient(135deg, rgba(6, 78, 59, 0.2) 0%, transparent 50%); filter: url(#canopyNoise) blur(20px);"
+            ></div>
+            <div class="absolute inset-0 bg-transparent opacity-20 mix-blend-overlay">
+                <div class="absolute inset-0" style="background: repeating-linear-gradient(45deg, white, transparent 400px, white 800px)"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Navigation -->
+    <nav class="fixed top-0 left-0 right-0 z-50 flex flex-col p-4">
+        <div class="glass-panel rounded-2xl mx-auto w-full max-w-7xl flex flex-col md:flex-row items-center justify-between p-2 px-4 shadow-[0_0_20px_rgba(6,78,59,0.8)] border border-[rgba(45,212,191,0.2)]">
+            
+            <!-- Main Nav Items -->
+            <div class="flex flex-wrap gap-2 items-center justify-center mb-2 md:mb-0" id="main-nav">
+                <!-- Buttons dynamically generated or static -->
+                <button onclick="app.setActiveTab('home')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 relative text-gray-300 active" data-tab="home">
+                    <i data-lucide="command" class="w-4 h-4"></i>
+                    <span id="nav-home-text" class="font-bilingual">Command Center</span>
+                </button>
+                <button onclick="app.setActiveTab('philosophy')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 relative text-gray-300" data-tab="philosophy">
+                    <i data-lucide="shield" class="w-4 h-4"></i>
+                    <span id="nav-philosophy-text" class="font-bilingual">Philosophy</span>
+                </button>
+                <button onclick="app.setActiveTab('curriculum')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 relative text-gray-300" data-tab="curriculum">
+                    <i data-lucide="book-open" class="w-4 h-4"></i>
+                    <span id="nav-curriculum-text" class="font-bilingual">Curriculum</span>
+                </button>
+                <button onclick="app.setActiveTab('environmental')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 relative text-gray-300" data-tab="environmental">
+                    <i data-lucide="tent-tree" class="w-4 h-4"></i>
+                    <span id="nav-environmental-text" class="font-bilingual">Environmental</span>
+                </button>
+                <button onclick="app.setActiveTab('future-skills')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-300 relative text-gray-300" data-tab="future-skills">
+                    <i data-lucide="brain" class="w-4 h-4"></i>
+                    <span id="nav-future-skills-text" class="font-bilingual">Future Skills</span>
+                </button>
+            </div>
+
+            <!-- Sub Nav & Lang Toggle -->
+            <div class="flex flex-wrap gap-2 items-center justify-center">
+                <div class="h-6 w-[1px] bg-[rgba(45,212,191,0.2)] mx-2 hidden md:block"></div>
+                <button onclick="app.setActiveTab('team')" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 text-gray-400" data-tab="team">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span id="nav-team-text" class="font-bilingual">Team</span>
+                </button>
+                <button onclick="app.setActiveTab('enrollment')" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 text-gray-400" data-tab="enrollment">
+                    <i data-lucide="file-signature" class="w-4 h-4"></i>
+                    <span id="nav-enrollment-text" class="font-bilingual">Enrollment</span>
+                </button>
+                <button onclick="app.setActiveTab('lab')" class="nav-btn flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-300 text-gray-400" data-tab="lab">
+                    <i data-lucide="flask-conical" class="w-4 h-4"></i>
+                    <span id="nav-lab-text" class="font-bilingual">The Lab</span>
+                </button>
+                
+                <div class="h-6 w-[1px] bg-[rgba(45,212,191,0.2)] mx-2 hidden md:block"></div>
+                
+                <button onclick="app.toggleLanguage()" class="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[rgba(45,212,191,0.4)] text-[#2dd4bf] hover:bg-[rgba(45,212,191,0.1)] transition-colors">
+                    <i data-lucide="globe" class="w-4 h-4"></i>
+                    <span class="text-xs font-bold tracking-wider uppercase font-bilingual" id="lang-toggle-text">EN / 繁中</span>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content Container -->
+    <main class="relative z-10 w-full min-h-screen flex flex-col pt-36 pb-12 px-6">
+        <div class="max-w-6xl mx-auto w-full" id="view-container">
+            
+            <!-- Home View -->
+            <section id="view-home" class="page-view active">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="home-title">Command Center</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="home-desc">Welcome to the central nexus of the Alternative Learning Group.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+
+                <div class="flex justify-center mt-12">
+                    <div class="glass-panel p-8 rounded-2xl relative overflow-hidden max-w-xl w-full">
+                        <div class="absolute top-0 right-0 w-32 h-32 bg-[#2dd4bf] opacity-10 rounded-full blur-3xl -mr-16 -mt-16"></div>
+                        <h2 class="text-2xl font-bold text-white mb-4 font-bilingual glow" id="home-status-title">System Status</h2>
+                        <div class="space-y-3">
+                            <div class="flex items-center gap-3 text-[#a3e635] font-mono">
+                                <span class="status-light"></span>
+                                <span id="home-status-1">[ONLINE] Educational Matrix</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-[#a3e635] font-mono">
+                                <span class="status-light" style="animation-delay: 0.2s;"></span>
+                                <span id="home-status-2">[ONLINE] Student Cohorts</span>
+                            </div>
+                            <div class="flex items-center gap-3 text-[#a3e635] font-mono">
+                                <span class="status-light" style="animation-delay: 0.4s;"></span>
+                                <span id="home-status-3">[ONLINE] Environmental Protocols</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Philosophy View -->
+            <section id="view-philosophy" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="philosophy-title">Our Philosophy</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="philosophy-desc">Redefining education through a blend of science, nature, and logic.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                <div class="glass-panel p-8 rounded-2xl mt-12 leading-relaxed text-gray-300 font-bilingual max-w-4xl mx-auto">
+                    <p id="philosophy-content">Our approach is not confined by traditional classroom walls. We believe in an emergent learning model that adapts to the environment and the individual.</p>
+                </div>
+            </section>
+
+            <!-- Curriculum View -->
+            <section id="view-curriculum" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="curriculum-title">The Curriculum</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="curriculum-desc">Scientific Blueprint outlining the educational matrix.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                
+                <div class="mt-12 font-mono relative max-w-5xl mx-auto">
+                        <!-- Blueprint Decorative Lines -->
+                        <div class="absolute inset-0 pointer-events-none opacity-20 border-2 border-[#2dd4bf] rounded-xl">
+                            <div class="absolute top-0 bottom-0 left-1/4 w-px bg-[#2dd4bf]"></div>
+                            <div class="absolute top-0 bottom-0 right-1/4 w-px bg-[#2dd4bf]"></div>
+                            <div class="absolute left-0 right-0 top-1/3 h-px bg-[#2dd4bf]"></div>
+                            <div class="absolute left-0 right-0 bottom-1/3 h-px bg-[#2dd4bf]"></div>
+                        </div>
+                        <div class="glass-panel overflow-x-auto rounded-xl p-1 relative z-10">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b-2 border-[#2dd4bf] text-[#2dd4bf] bg-[rgba(6,78,59,0.8)]">
+                                        <th class="p-4 font-bold uppercase tracking-wider font-bilingual" id="table-id-head">ID</th>
+                                        <th class="p-4 font-bold uppercase tracking-wider font-bilingual" id="table-subject-head">Subject</th>
+                                        <th class="p-4 font-bold uppercase tracking-wider hidden sm:table-cell font-bilingual" id="table-type-head">Type</th>
+                                        <th class="p-4 font-bold uppercase tracking-wider text-right font-bilingual" id="table-credits-head">Credits</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="curriculum-body">
+                                    <!-- Rows injected by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Environmental View -->
+            <section id="view-environmental" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="environmental-title">Environmental</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="environmental-desc">Integrating nature and technology.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                <div class="glass-panel p-8 rounded-2xl mt-12 max-w-4xl mx-auto">
+                     <p class="text-gray-400 font-bilingual text-center" id="environmental-status">[Data stream initializing...]</p>
+                </div>
+            </section>
+
+            <!-- Future Skills View -->
+            <section id="view-future-skills" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="future-skills-title">Future Skills</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="future-skills-desc">Preparing for tomorrow, today.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                <div class="glass-panel p-8 rounded-2xl mt-12 max-w-4xl mx-auto">
+                    <p class="text-gray-400 font-bilingual text-center" id="future-skills-content">Logic, Programming, and Adaptability.</p>
+                </div>
+            </section>
+
+            <!-- Team View -->
+            <section id="view-team" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="team-title">The Team</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="team-desc">Meet the architects of the future.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                <div class="space-y-12 mt-12 font-bilingual" id="team-content">
+                    <!-- Educators and Mentors injected by JS -->
+                </div>
+            </section>
+
+            <!-- Enrollment View -->
+            <section id="view-enrollment" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="enrollment-title">Enrollment</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="enrollment-desc">Join the network.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                <div class="glass-panel p-8 rounded-2xl mt-12 text-center border-dashed border-[#2dd4bf] max-w-2xl mx-auto">
+                     <p class="text-[#a3e635] font-mono text-xl">APPLICATION_OPEN = true</p>
+                </div>
+            </section>
+
+            <!-- Lab View -->
+            <section id="view-lab" class="page-view">
+                <div class="mb-10 text-center">
+                    <h1 class="text-4xl md:text-6xl font-black glow font-bilingual tracking-tight" id="lab-title">The Lab</h1>
+                    <p class="mt-4 text-gray-400 text-lg md:text-xl max-w-2xl mx-auto font-bilingual" id="lab-desc">Experimental learning and archives.</p>
+                    <div class="h-1 w-24 bg-gradient-to-r from-[#2dd4bf] to-transparent mt-6 rounded-full mx-auto"></div>
+                </div>
+                <div class="glass-panel p-8 rounded-2xl mt-12 max-w-4xl mx-auto">
+                    <p class="text-gray-400 font-mono italic font-bilingual" id="lab-content">Accessing archives...</p>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Floating UI: Growth Tracker -->
+    <div id="growth-tracker" class="fixed bottom-6 right-6 z-40 hidden md:flex flex-col items-center gap-2">
+        <div class="text-[10px] text-[#2dd4bf] font-mono opacity-60">GROWTH_SYNC</div>
+        <div class="w-12 h-12 relative flex items-center justify-center">
+            <svg width="48" height="48" viewBox="0 0 48 48" class="absolute inset-0">
+                <circle cx="24" cy="24" r="20" fill="none" stroke="rgba(45,212,191,0.2)" stroke-width="2" />
+                <circle id="growth-circle" cx="24" cy="24" r="20" fill="none" stroke="#a3e635" stroke-width="2" stroke-linecap="round" stroke-dasharray="125.6" stroke-dashoffset="125.6" class="rotate-[-90deg] origin-center transition-all duration-1000" />
+            </svg>
+            <div id="growth-dot" class="w-4 h-4 bg-[#2dd4bf] rounded-full shadow-[0_0_15px_#2dd4bf]"></div>
+        </div>
+    </div>
+
+    <!-- Floating UI: Backdoor Terminal Toggle -->
+    <div class="fixed bottom-6 left-6 z-40">
+        <button onclick="app.toggleTerminal()" class="w-10 h-10 rounded-full border border-[#a3e635]/30 bg-black/50 flex items-center justify-center text-[#a3e635] hover:bg-[#a3e635]/10 transition-all">
+            <span class="font-mono text-xs">//</span>
+        </button>
+    </div>
+
+    <!-- Backdoor Terminal -->
+    <div id="terminal-window" class="fixed bottom-4 left-4 w-[500px] h-[400px] bg-[rgba(10,10,10,0.95)] border border-[#a3e635] shadow-[0_0_30px_rgba(163,230,53,0.3)] rounded-lg z-[100] hidden flex-col font-mono text-sm overflow-hidden">
+        <div class="bg-[#a3e635] text-black px-3 py-1.5 flex justify-between items-center font-bold">
+            <span>OBSERVER // TERMINAL</span>
+            <button onclick="app.toggleTerminal()" class="hover:text-red-700 transition-colors">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+        <div id="terminal-logs" class="flex-1 p-4 overflow-y-auto space-y-2">
+            <div class="text-[#2dd4bf]">ALG OBSERVER TERMINAL v2.0.4. Type 'help' for commands.</div>
+        </div>
+        <form onsubmit="app.handleCommand(event)" class="bg-black border-t border-[#a3e635] flex items-center px-3 py-2">
+             <span class="text-[#a3e635] mr-2">></span>
+             <input id="term-input" type="text" class="flex-1 bg-transparent outline-none text-[#a3e635] placeholder:text-[#a3e635]/30" placeholder="Enter command..." autocomplete="off">
+        </form>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
