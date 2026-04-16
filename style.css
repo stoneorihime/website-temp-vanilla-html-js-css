@@ -1,0 +1,141 @@
+/* Specific custom styles for Emerald Grid Portal - Vanilla Version */
+
+:root {
+    --forest: #064e3b;
+    --emerald: #2dd4bf;
+    --lime: #a3e635;
+    --font-inter: 'Inter', sans-serif;
+    --font-noto: 'Noto Sans TC', sans-serif;
+}
+
+/* Base resets and overrides */
+body {
+    font-family: var(--font-inter);
+    background-color: var(--forest);
+    overflow-x: hidden;
+    position: relative;
+    cursor: none !important;
+}
+
+.font-bilingual {
+    font-family: var(--font-inter), var(--font-noto);
+}
+
+/* TV Grain removed as per user request */
+
+/* Custom Cursor */
+#custom-cursor {
+    width: 20px;
+    height: 20px;
+    border: 1px solid var(--emerald);
+    border-radius: 50%;
+    position: fixed;
+    pointer-events: none;
+    z-index: 10000;
+    mix-blend-mode: difference;
+    transition: transform 0.1s ease-out, opacity 0.3s ease;
+    display: none;
+}
+
+#custom-cursor::after {
+    content: '';
+    width: 4px;
+    height: 4px;
+    background: var(--lime);
+    border-radius: 50%;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+}
+
+@media (pointer: fine) {
+    * { cursor: none !important; }
+    #custom-cursor { display: block; }
+}
+
+/* Glow effects */
+.glow {
+    color: white;
+    text-shadow: 0 0 10px rgba(45, 212, 191, 0.8), 0 0 20px rgba(45, 212, 191, 0.4);
+    font-weight: 700;
+}
+
+.text-gradient {
+    background: linear-gradient(to right, var(--emerald), var(--lime));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+/* Glassmorphism system */
+.glass-panel {
+    background: rgba(6, 78, 59, 0.45);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(45, 212, 191, 0.2);
+}
+
+.glass-panel-hover:hover {
+    border-color: rgba(45, 212, 191, 0.5);
+    box-shadow: 0 0 30px rgba(45, 212, 191, 0.25);
+    transform: translateY(-2px);
+    transition: all 0.3s ease;
+}
+
+/* Navigation button state */
+.nav-btn.active::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    left: 25%;
+    width: 50%;
+    height: 2px;
+    background-color: var(--emerald);
+    filter: blur(1px);
+    box-shadow: 0 0 8px var(--emerald);
+}
+
+/* Table styling for Blueprint aesthetic */
+table {
+    border-spacing: 0;
+}
+
+thead tr {
+    border-bottom: 2px solid var(--emerald);
+}
+
+/* Terminal scrollbar */
+#terminal-logs::-webkit-scrollbar {
+    width: 6px;
+}
+
+#terminal-logs::-webkit-scrollbar-track {
+    background: #0a0a0a;
+}
+
+#terminal-logs::-webkit-scrollbar-thumb {
+    background: #a3e635;
+    border-radius: 3px;
+}
+
+/* View transitions */
+.page-view {
+    display: none;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+}
+
+.page-view.active {
+    display: block;
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Responsive Table */
+@media (max-width: 640px) {
+    .glass-panel {
+        padding: 1rem;
+    }
+}
